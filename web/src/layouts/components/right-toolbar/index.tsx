@@ -1,0 +1,89 @@
+import { LanguageList, LanguageMap } from '@/constants/common';
+import { useTranslate } from '@/hooks/common-hooks';
+import { useChangeLanguage } from '@/hooks/logic-hooks';
+import { useFetchUserInfo, useListTenant } from '@/hooks/user-setting-hooks';
+import { TenantRole } from '@/pages/user-setting/constants';
+import { DownOutlined } from '@ant-design/icons';
+import { Dropdown, MenuProps, Space } from 'antd';
+import camelCase from 'lodash/camelCase';
+import { BellRing } from 'lucide-react';
+import { useCallback, useMemo } from 'react';
+import { useNavigate } from 'umi';
+import User from '../user';
+import styled from './index.less';
+import { useHandleTeamInvitation } from '@/pages/user-setting/setting-team/hooks';
+import TeamInvitationModal from '@/components/team-invitation-model';
+
+const Circle = ({ children, ...restProps }: React.PropsWithChildren) => {
+  return (
+    <div {...restProps} className={styled.circle}>
+      {children}
+    </div>
+  );
+};
+
+const RightToolBar = () => {
+  const { t } = useTranslate('common');
+  const changeLanguage = useChangeLanguage();
+  const navigate = useNavigate();
+  const { data } = useListTenant();
+
+  const showBell = useMemo(() => {
+    return data.some((x) => x.role === TenantRole.Invite);
+  }, [data]);
+  
+  const {
+    teamInvitationModalVisible,
+    showTeamInvitationModal,
+    hideTeamInvitationModal,
+  } = useHandleTeamInvitation();
+
+  const {
+    data: { language = 'English' },
+  } = useFetchUserInfo();
+
+  const handleItemClick: MenuProps['onClick'] = ({ key }) => {
+    changeLanguage(key);
+  };
+
+  const items: MenuProps['items'] = LanguageList.map((x) => ({
+    key: x,
+    label: <span>{LanguageMap[x as keyof typeof LanguageMap]}</span>,
+  })).reduce<MenuProps['items']>((pre, cur) => {
+    return [...pre!, { type: 'divider' }, cur];
+  }, []);
+
+  const handleBellClick = useCallback(() => {
+    navigate('/user-setting/team');
+  }, [navigate]);
+
+  return (
+    <div className={styled.toolbarWrapper}>
+      <Space wrap size={16}>
+        <Dropdown menu={{ items, onClick: handleItemClick }} placement="bottom">
+          <Space className={styled.language}>
+            <b>{t(camelCase(language))}</b>
+            <DownOutlined />
+          </Space>
+        </Dropdown>
+        {showBell && (
+          <Circle>
+            <div className="relative" onClick={showTeamInvitationModal}>
+              <BellRing className="size-4 " />
+              <span className="absolute size-1 rounded -right-1 -top-1 bg-red-600"></span>
+            </div>
+          </Circle>
+        )}
+        {teamInvitationModalVisible && (
+          <TeamInvitationModal
+            visible
+            hideModal={hideTeamInvitationModal}
+          ></TeamInvitationModal>
+        )}
+        <User></User>
+      </Space>
+    </div>
+  );
+};
+
+export default RightToolBar;

@@ -1,0 +1,44 @@
+FROM python:3.10-slim AS base
+
+# Install system dependencies and pipx/uv
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git curl build-essential pkg-config libjemalloc-dev libicu-dev \
+    libgl1-mesa-glx libglib2.0-0 libsm6 libxext6 libxrender-dev libgomp1 \
+    unixodbc unixodbc-dev && \
+    pip install --no-cache-dir pipx && \
+    pipx ensurepath && \
+    pipx install uv && \
+    rm -rf /var/lib/apt/lists/*
+# Add pipx to PATH
+ENV PATH="/root/.local/bin:$PATH"
+
+# Create application directory
+WORKDIR /archaic_agent
+# Copy dependency files first for better caching
+COPY pyproject.toml uv.lock ./
+
+# Install Python dependencies with uv into an in‑project virtualenv (.venv)
+RUN uv sync --python 3.10 --all-extras
+
+# Copy local source code into the image (assumes build context is project root)
+COPY . /archaic_agent
+
+# Ensure launch script is executable
+RUN chmod +x docker/launch_backend_service.sh
+
+# Create nltk_data directory
+RUN mkdir -p /archaic_agent/nltk_data
+
+# Environment variables
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/archaic_agent:/archaic_agent/nltk_data \
+    NLTK_DATA=/archaic_agent/nltk_data
+
+ENV PATH=/archaic_agent/.venv/bin:$PATH
+
+
+# Download NLTK data using uv run
+RUN uv run python -c "import nltk; nltk.download('punkt', download_dir='/archaic_agent/nltk_data'); nltk.download('punkt_tab', download_dir='/archaic_agent/nltk_data'); nltk.download('wordnet', download_dir='/archaic_agent/nltk_data'); nltk.download('omw-1.4', download_dir='/archaic_agent/nltk_data')"
+
+# Default command – start the backend
+CMD ["bash", "docker/launch_backend_service.sh"]
